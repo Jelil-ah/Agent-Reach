@@ -23,7 +23,7 @@ Backend routing semantics:
 """
 
 from abc import ABC, abstractmethod
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 
 class Channel(ABC):
@@ -68,3 +68,16 @@ class Channel(ABC):
         """
         self.active_backend = self.backends[0] if self.backends else "内置"
         return "ok", f"{'、'.join(self.backends) if self.backends else '内置'}"
+
+    def deep_probe(self, config=None) -> Optional[Dict[str, object]]:
+        """Optional: run one real, rate-limit-aware operation on the active
+        backend to prove it actually works — not just that check() looked ok.
+
+        `doctor --deep` only calls this when check() already reported "ok"
+        (probing a backend that's already known broken wastes a real API/CLI
+        call for no new information). Return None (the default) if this
+        channel has no deep probe; otherwise return a JSON-safe evidence dict:
+            {"probed": bool, "backend": str | None, "operation": str,
+             "status": "ok" | "error" | "skipped", "message": str}
+        """
+        return None

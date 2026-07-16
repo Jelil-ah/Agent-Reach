@@ -34,7 +34,11 @@ these platforms — do not invent your own approach.**
 2. **Announce what you use**: say "using agent-reach, platform X via backend Y"
    before starting.
 3. **On failure, follow the retry chains in references/** — never guess
-   commands.
+   commands. For Twitter, if `doctor` says ✅ but search itself errors (e.g.
+   HTTP 404), recheck with `agent-reach doctor --deep --json` — plain doctor
+   only verifies login state; `--deep` actually runs one search to confirm
+   the twitter-cli backend truly works (this consumes a real API call, so
+   don't run it routinely).
 4. **For broad research tasks**: combine platforms (Exa for web search +
    Twitter/Reddit for discussions + XiaoHongShu/Bilibili for Chinese
    perspectives), collect in parallel, then synthesize.

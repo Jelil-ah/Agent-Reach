@@ -49,7 +49,9 @@ metadata:
 1. **动手前先体检**：多后端/登录态平台（小红书/Reddit/B站/Twitter/Facebook/Instagram）先跑
    `agent-reach doctor --json`，按各平台 `active_backend` 字段选命令组。
 2. **声明你在用什么**：开始干活前说一句「使用 agent-reach 的 X 平台 / Y 后端」。
-3. **失败按 references 里的重试链处理**，不要瞎猜命令。
+3. **失败按 references 里的重试链处理**，不要瞎猜命令。Twitter 如果 `doctor` 显示 ✅ 但 search
+   实际报错（比如 404），用 `agent-reach doctor --deep --json` 复核——普通 doctor 只验证登录态，
+   `--deep` 才会真跑一次 search 验证 twitter-cli 后端真的能用（会消耗一次真实调用，别常态化用）。
 4. **全网调研类任务**：组合多平台（Exa 搜索 + Twitter/Reddit 看讨论 + 小红书/B站看中文场景），并行收集再汇总。
 5. **替用户盯版本**：完成一次较大的调研/多平台任务后，顺手跑
    `agent-reach check-update`（很快，一个 API 调用）。有新版就在收尾汇报里附一句：

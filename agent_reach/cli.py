@@ -93,6 +93,11 @@ def main():
     p_doctor = sub.add_parser("doctor", help="Check platform availability")
     p_doctor.add_argument("--json", action="store_true",
                           help="Output machine-readable JSON instead of the text report")
+    p_doctor.add_argument("--deep", action="store_true",
+                          help="Also run real operation probes (e.g. an actual Twitter "
+                               "search), not just auth/status checks — proves a channel "
+                               "truly works instead of trusting status alone. Opt-in: "
+                               "may consume API/backend rate limits, so it's off by default")
 
     # ── uninstall ──
     p_uninstall = sub.add_parser("uninstall", help="Remove all Agent Reach config, tokens, and skill files")
@@ -1481,7 +1486,8 @@ def _cmd_doctor(args=None):
     except ImportError:
         rprint = print
     config = Config()
-    results = check_all(config)
+    deep = args is not None and getattr(args, "deep", False)
+    results = check_all(config, deep=deep)
 
     if args is not None and getattr(args, "json", False):
         print(json.dumps(results, ensure_ascii=False, indent=2))

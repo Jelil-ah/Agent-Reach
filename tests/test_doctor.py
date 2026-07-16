@@ -106,6 +106,180 @@ class TestDoctor:
         assert "可选渠道可以解锁" in plain
 
 
+class _DeepStubChannel(_StubChannel):
+    def __init__(self, *args, capability=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._capability = capability
+
+    def deep_probe(self, config=None):
+        return self._capability
+
+
+class TestDoctorDeep:
+    def test_deep_false_is_backward_compatible(self, tmp_config, monkeypatch):
+        """deep defaults to False and must not add a "capability" key or touch status."""
+        monkeypatch.setattr(
+            doctor,
+            "get_all_channels",
+            lambda: [
+                _DeepStubChannel(
+                    "twitter", "Twitter/X 推文", 1, "ok", "twitter-cli 完整可用",
+                    ["twitter-cli"], active_backend="twitter-cli",
+                    capability={"probed": True, "backend": "twitter-cli",
+                                "operation": "search", "status": "error",
+                                "message": "search 404"},
+                ),
+            ],
+        )
+
+        results = doctor.check_all(tmp_config)
+
+        assert results == {
+            "twitter": {
+                "status": "ok",
+                "name": "Twitter/X 推文",
+                "message": "twitter-cli 完整可用",
+                "tier": 1,
+                "backends": ["twitter-cli"],
+                "active_backend": "twitter-cli",
+            }
+        }
+
+    def test_deep_downgrades_ok_channel_on_probe_failure(self, tmp_config, monkeypatch):
+        """A failing deep probe must downgrade ok->warn without erasing the
+        normal diagnostic fields, and expose the raw evidence."""
+        monkeypatch.setattr(
+            doctor,
+            "get_all_channels",
+            lambda: [
+                _DeepStubChannel(
+                    "twitter", "Twitter/X 推文", 1, "ok", "twitter-cli 完整可用",
+                    ["twitter-cli"], active_backend="twitter-cli",
+                    capability={"probed": True, "backend": "twitter-cli",
+                                "operation": "search", "status": "error",
+                                "message": "twitter search 深度探测失败：HTTP 404"},
+                ),
+            ],
+        )
+
+        results = doctor.check_all(tmp_config, deep=True)
+        entry = results["twitter"]
+
+        assert entry["status"] == "warn"
+        assert entry["message"] == "twitter search 深度探测失败：HTTP 404"
+        assert entry["check_message"] == "twitter-cli 完整可用"
+        assert entry["tier"] == 1
+        assert entry["backends"] == ["twitter-cli"]
+        assert entry["active_backend"] == "twitter-cli"
+        assert entry["capability"] == {
+            "probed": True,
+            "backend": "twitter-cli",
+            "operation": "search",
+            "status": "error",
+            "message": "twitter search 深度探测失败：HTTP 404",
+        }
+
+    def test_deep_keeps_ok_when_probe_succeeds(self, tmp_config, monkeypatch):
+        monkeypatch.setattr(
+            doctor,
+            "get_all_channels",
+            lambda: [
+                _DeepStubChannel(
+                    "twitter", "Twitter/X 推文", 1, "ok", "twitter-cli 完整可用",
+                    ["twitter-cli"], active_backend="twitter-cli",
+                    capability={"probed": True, "backend": "twitter-cli",
+                                "operation": "search", "status": "ok",
+                                "message": "twitter search 深度探测通过，真实检索成功"},
+                ),
+            ],
+        )
+
+        results = doctor.check_all(tmp_config, deep=True)
+        entry = results["twitter"]
+
+        assert entry["status"] == "ok"
+        assert entry["message"] == "twitter-cli 完整可用"
+        assert entry["capability"]["status"] == "ok"
+
+    def test_deep_skips_channels_without_deep_probe(self, tmp_config, monkeypatch):
+        """Channels that don't implement deep_probe must not get a capability key."""
+        monkeypatch.setattr(
+            doctor,
+            "get_all_channels",
+            lambda: [
+                _StubChannel("web", "网页", 0, "ok", "可抓取网页", ["requests"],
+                             active_backend="requests"),
+            ],
+        )
+
+        results = doctor.check_all(tmp_config, deep=True)
+
+        assert "capability" not in results["web"]
+        assert results["web"]["status"] == "ok"
+
+    def test_deep_does_not_probe_non_ok_channel(self, tmp_config, monkeypatch):
+        """No point burning a real API call proving an already-broken setup is broken."""
+        probed = []
+
+        class _Chan(_StubChannel):
+            def deep_probe(self, config=None):
+                probed.append(True)
+                return {"probed": True, "backend": None, "operation": "search",
+                        "status": "ok", "message": "should not run"}
+
+        monkeypatch.setattr(
+            doctor,
+            "get_all_channels",
+            lambda: [_Chan("twitter", "Twitter/X 推文", 1, "warn", "未认证", ["twitter-cli"])],
+        )
+
+        results = doctor.check_all(tmp_config, deep=True)
+
+        assert probed == []
+        assert "capability" not in results["twitter"]
+        assert results["twitter"]["status"] == "warn"
+
+    def test_deep_invalid_probe_result_is_contained(self, tmp_config, monkeypatch):
+        class _MalformedChannel(_StubChannel):
+            def deep_probe(self, config=None):
+                return {"message": "missing status"}
+
+        monkeypatch.setattr(
+            doctor,
+            "get_all_channels",
+            lambda: [
+                _MalformedChannel(
+                    "twitter", "Twitter/X 推文", 1, "ok", "twitter-cli 完整可用",
+                    ["twitter-cli"], active_backend="twitter-cli",
+                )
+            ],
+        )
+
+        entry = doctor.check_all(tmp_config, deep=True)["twitter"]
+
+        assert entry["status"] == "warn"
+        assert entry["capability"]["status"] == "error"
+        assert "格式无效" in entry["message"]
+
+    def test_text_report_shows_failed_deep_probe_as_installed_warning(self):
+        report = doctor.format_report({
+            "twitter": {
+                "status": "warn",
+                "name": "Twitter/X 推文",
+                "message": "twitter search 深度探测失败：HTTP 404",
+                "check_message": "twitter-cli 完整可用",
+                "tier": 1,
+                "backends": ["twitter-cli", "OpenCLI"],
+                "active_backend": "twitter-cli",
+                "capability": {"status": "error"},
+            }
+        })
+
+        assert "可选渠道（已安装）" in report
+        assert "HTTP 404" in report
+        assert "可以解锁" not in report
+
+
 def test_stale_active_backend_does_not_leak_into_errored_result(monkeypatch):
     """渠道单例上一轮的 active_backend 不得泄漏进本轮异常结果(Codex review 发现)。"""
     from agent_reach import doctor

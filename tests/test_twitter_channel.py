@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 
-from unittest.mock import patch, Mock
+from unittest.mock import Mock, patch
 
 from agent_reach.channels.twitter import TwitterChannel
 
@@ -167,6 +167,72 @@ def test_unauthenticated_twitter_cli_does_not_block_working_opencli():
         status, msg = channel.check()
     assert status == "ok"
     assert channel.active_backend == "OpenCLI"
+
+
+# --- deep_probe (agent-reach doctor --deep) ---
+
+
+def test_deep_probe_search_ok():
+    """twitter-cli active + search succeeds → capability ok."""
+    channel = TwitterChannel()
+    channel.active_backend = "twitter-cli"
+    with patch("shutil.which", side_effect=lambda name: "/usr/local/bin/twitter" if name == "twitter" else None), patch(
+        "subprocess.run",
+        return_value=_cp(stdout="1 result\n", returncode=0),
+    ) as run:
+        capability = channel.deep_probe()
+
+    assert capability == {
+        "probed": True,
+        "backend": "twitter-cli",
+        "operation": "search",
+        "status": "ok",
+        "message": "twitter search 深度探测通过，真实检索成功",
+    }
+    # Read-only, max-1-result, stable query — no network in tests either way.
+    args = run.call_args[0][0]
+    assert args[0].endswith("twitter")
+    assert args[1:] == ["search", "test", "-n", "1"]
+
+
+def test_deep_probe_search_http_404_downgrades():
+    """Verified bug: `twitter status` ok but search returns HTTP 404 → capability error."""
+    channel = TwitterChannel()
+    channel.active_backend = "twitter-cli"
+    with patch("shutil.which", side_effect=lambda name: "/usr/local/bin/twitter" if name == "twitter" else None), patch(
+        "subprocess.run",
+        return_value=_cp(stderr="Error: HTTP 404 Not Found\n", returncode=1),
+    ):
+        capability = channel.deep_probe()
+
+    assert capability["probed"] is True
+    assert capability["backend"] == "twitter-cli"
+    assert capability["operation"] == "search"
+    assert capability["status"] == "error"
+    assert "404" in capability["message"]
+
+
+def test_deep_probe_unsupported_backend_is_skipped():
+    """Active backend isn't twitter-cli → report skipped, don't guess commands."""
+    channel = TwitterChannel()
+    channel.active_backend = "OpenCLI"
+    with patch("subprocess.run") as run:
+        capability = channel.deep_probe()
+
+    run.assert_not_called()
+    assert capability["probed"] is False
+    assert capability["backend"] == "OpenCLI"
+    assert capability["status"] == "skipped"
+
+
+def test_deep_probe_twitter_cli_not_installed_is_skipped():
+    channel = TwitterChannel()
+    channel.active_backend = "twitter-cli"
+    with patch("shutil.which", return_value=None):
+        capability = channel.deep_probe()
+
+    assert capability["probed"] is False
+    assert capability["status"] == "skipped"
 
 
 def test_all_warn_falls_back_to_first_warn():

@@ -213,6 +213,13 @@ $ agent-reach doctor
 Status: 6/9 channels available
 ```
 
+`agent-reach doctor --deep` is an opt-in deep health check: the plain `doctor` only checks auth/status
+(e.g. `twitter status`), which can say "ok" while the actual operation still fails. `--deep` additionally
+runs one real, read-only operation per channel that implements a probe — today that's twitter-cli search
+only, capped at 1 result — to prove the channel actually works, not just that it's logged in. It really
+calls the backend, so it can consume API/rate limits; it's off by default, and only worth reaching for
+when `doctor` reports ✅ but real calls are failing.
+
 ---
 
 ## Design Philosophy

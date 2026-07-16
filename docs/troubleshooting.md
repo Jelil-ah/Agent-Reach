@@ -59,3 +59,20 @@ twitter check
 > 如果返回 "Missing credentials"，需要设置 AUTH_TOKEN 和 CT0 环境变量。
 >
 > **Fallback：** 如果你已经安装了 bird CLI（`npm install -g @steipete/bird`），它也能正常工作。Agent Reach 会自动检测已安装的工具。
+
+## Twitter/X: `doctor` 显示 ✅ 但 `twitter search` 实际失败
+
+**症状：** `agent-reach doctor` 报 twitter-cli 完整可用，但 Agent 实际调用 `twitter search "..." -n 10` 时返回 HTTP 404 或其他错误。
+
+**原因：** `twitter status` 只验证登录态，不验证 search 本身。X 可能独立于登录会话修改 endpoint、
+HTTP 方法、query ID 或 transaction 机制，因此 status 正常不等于 search 能用。
+
+**解决方案：** 用 `--deep` 让 doctor 真正跑一次 search（而不是只信 status）：
+
+```bash
+agent-reach doctor --deep --json
+```
+
+deep 模式目前只覆盖 twitter-cli 的 search（其他后端会报 `skipped`），探测失败会把该渠道从 ✅
+降级为 ⚠️，并在 JSON 里的 `capability` 字段给出具体探测结果。**注意：** `--deep` 会真的调用一次
+search，可能消耗 API/后端的速率限制，默认不开启，出现"status ok 但实际调用失败"时再用。

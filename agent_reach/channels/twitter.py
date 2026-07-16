@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
 """Twitter/X — check if twitter-cli or bird CLI is available."""
 
-from .base import Channel
 from agent_reach.probe import probe_command
+
+from .base import Channel
 
 
 class TwitterChannel(Channel):
@@ -90,6 +91,57 @@ class TwitterChannel(Channel):
             "twitter-cli 已安装但认证检查失败。运行：\n"
             "  twitter -v status 查看详细信息"
         )
+
+    def deep_probe(self, config=None):
+        """Prove twitter-cli search actually returns data, not just that
+        `twitter status` reports authenticated.
+
+        Verified failure mode: `twitter status` reported ok while
+        `twitter search` returned HTTP 404, because the xclienttransaction
+        header twitter-cli computes for search requests had gone stale
+        independently of the login session — status and search hit
+        different endpoints and can drift apart.
+
+        Only twitter-cli is probed today; other backends report "skipped"
+        instead of guessing at command syntax we haven't verified.
+        """
+        if self.active_backend != "twitter-cli":
+            return {
+                "probed": False,
+                "backend": self.active_backend,
+                "operation": "search",
+                "status": "skipped",
+                "message": "深度探测暂仅支持 twitter-cli 后端，当前后端未覆盖",
+            }
+
+        probe = probe_command(
+            "twitter", ["search", "test", "-n", "1"], timeout=15, package="twitter-cli"
+        )
+        if probe.status == "missing":
+            return {
+                "probed": False,
+                "backend": "twitter-cli",
+                "operation": "search",
+                "status": "skipped",
+                "message": "twitter-cli 未安装，无法深度探测",
+            }
+        if probe.status == "ok":
+            return {
+                "probed": True,
+                "backend": "twitter-cli",
+                "operation": "search",
+                "status": "ok",
+                "message": "twitter search 深度探测通过，真实检索成功",
+            }
+
+        detail = probe.hint or probe.output or probe.status
+        return {
+            "probed": True,
+            "backend": "twitter-cli",
+            "operation": "search",
+            "status": "error",
+            "message": f"twitter search 深度探测失败：{detail}",
+        }
 
     def _check_opencli(self):
         """OpenCLI candidate. None = not installed."""

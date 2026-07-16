@@ -36,6 +36,38 @@ class TestCLI:
         assert "Agent Reach" in captured.out
         assert "✅" in captured.out
 
+    def test_doctor_deep_flag_parses_and_reaches_check_all(self, monkeypatch, capsys):
+        received = {}
+
+        def fake_check_all(config, deep=False):
+            received["deep"] = deep
+            return {}
+
+        monkeypatch.setattr("agent_reach.doctor.check_all", fake_check_all)
+        monkeypatch.setattr("agent_reach.doctor.format_report", lambda results: "report")
+        monkeypatch.setattr(cli, "_install_skill", lambda force=True: None)
+
+        with patch("sys.argv", ["agent-reach", "doctor", "--deep"]):
+            main()
+
+        assert received["deep"] is True
+
+    def test_doctor_without_deep_flag_defaults_to_false(self, monkeypatch, capsys):
+        received = {}
+
+        def fake_check_all(config, deep=False):
+            received["deep"] = deep
+            return {}
+
+        monkeypatch.setattr("agent_reach.doctor.check_all", fake_check_all)
+        monkeypatch.setattr("agent_reach.doctor.format_report", lambda results: "report")
+        monkeypatch.setattr(cli, "_install_skill", lambda force=True: None)
+
+        with patch("sys.argv", ["agent-reach", "doctor"]):
+            main()
+
+        assert received["deep"] is False
+
     def test_doctor_preserves_existing_skill_install(self, monkeypatch, tmp_path, capsys):
         skill_dir = tmp_path / ".agents" / "skills" / "agent-reach"
         skill_dir.mkdir(parents=True)
@@ -51,7 +83,7 @@ class TestCLI:
         config_dir = tmp_path / ".agent-reach"
         monkeypatch.setattr(Config, "CONFIG_DIR", config_dir)
         monkeypatch.setattr(Config, "CONFIG_FILE", config_dir / "config.yaml")
-        monkeypatch.setattr("agent_reach.doctor.check_all", lambda config: {})
+        monkeypatch.setattr("agent_reach.doctor.check_all", lambda config, deep=False: {})
         monkeypatch.setattr("agent_reach.doctor.format_report", lambda results: "report")
 
         cli._cmd_doctor(Namespace(json=False))

@@ -141,6 +141,10 @@ AI Agent 已经能帮你写代码、改文档、管项目——但你让它去�
 6. **问你要不要更多** — 默认只激活 6 个零配置渠道；小红书、Twitter、Reddit、Facebook、Instagram 这些需要登录态的，Agent 会列菜单问你要哪些，点名才装
 
 安装完之后，`agent-reach doctor` 一条命令告诉你每个渠道的状态、当前走哪条路。
+
+`agent-reach doctor --deep` 是可选的深度体检：普通 doctor 只检查登录态（比如 `twitter status`），
+`--deep` 会真的跑一次读操作（目前仅覆盖 twitter-cli 的 search）来确认渠道真的能用，而不是信 status
+说没问题就没问题。会真实消耗一次 API/后端调用，默认不开启，怀疑「doctor 说 ✅ 但实际调用失败」时再用。
 </details>
 
 ---
